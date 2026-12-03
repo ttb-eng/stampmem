@@ -77,21 +77,15 @@ original = mem.read_source(requested_ref, source_refs=source_refs)
 
 运行 `python -m pip install -e ".[dev]"` 和 `python -m pytest`。自动化测试使用显式哈希或测试替身来验证 API 和数据契约；语义模型的实际加载和跨进程检索应另测。
 
-论文的公开基准来自独立的冻结实验框架。库实现了时间记录、来源标记、可选排序和元数据显隐接口；论文的效果量不等于本库的端到端收益。历史估计精度、真实数据召回、延迟和答题增益需要在部署条件下测量。版本变更见 [CHANGELOG](CHANGELOG.md)。
+论文的公开基准来自独立的冻结实验框架。库实现了时间记录、来源标记、可选排序和元数据显隐接口；论文的效果量不等于本库的端到端收益。历史估计精度、真实数据召回、延迟和答题增益需要在部署条件下测量。旧版本实验记录见 [CHANGELOG](CHANGELOG.md)。
 
 ## 在不同 Agent 中使用技能
-[下载技能 ZIP](https://github.com/ttb-eng/stampmem/releases/download/v0.4.4/stampmem-skill.zip) 并解压，或从 [GitHub](https://github.com/ttb-eng/stampmem/tree/main/.agents/skills/stampmem) 复制完整的 `stampmem` 技能目录，保留 `SKILL.md` 和 `references/`。按宿主支持的方式加载：
+
+[下载技能 ZIP](https://github.com/ttb-eng/stampmem/releases/download/v0.5.0/stampmem-skill.zip) 并解压，或从 [GitHub](https://github.com/ttb-eng/stampmem/tree/main/.agents/skills/stampmem) 复制完整的 `stampmem` 技能目录，保留 `SKILL.md` 和 `references/`。按宿主支持的方式加载：
 
 - **支持 [Agent Skills](https://agentskills.io/specification)**：通过宿主的技能导入功能加载，或把完整目录放到它配置的技能搜索路径。
 - **支持自定义指令或上下文注入**：由宿主加载 `SKILL.md`，接入时参考 `references/integration.md`。
 
 执行读写需要宿主具备 Python 运行环境，或提供已连接 `stampmem` 后端的授权工具。是否自动发现技能、如何调用工具，由宿主决定。
 
-## 离线示例
-
-```bash
-python examples/demo_temporal_workflow.py
-python examples/demo_source_readback.py
-```
-
-示例使用测试向量和临时数据库，可在装好依赖后离线运行。源代码采用 [MIT 许可证](LICENSE)。
+0.5.0 的本地归档、时间分流和长期写入策略接口可使用 GitHub Release 的 wheel，或按[接入指南](.agents/skills/stampmem/references/integration.md)安装对应标签。应用负责提供模型消息和长期适用范围，Skill 提供接入规则。

@@ -1,15 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-LLM 抽象层：让记忆库不绑死任何一家大模型。
 
-设计思想（可插拔、能适配未来）：
-  1. 定义抽象接口 LLMProvider（只声明 chat 方法）
-  2. 各家模型实现这个接口（OpenAI 兼容的都能用）
-  3. 核心逻辑（LLMJudge）只依赖接口，不依赖具体实现
-  4. API Key 获取优先级：显式传参 > 环境变量 > .env 文件
-
-这样未来出现新模型，只需写一个新的 Provider 类，核心代码无需改动。
-"""
 
 import os
 import json
@@ -105,84 +95,38 @@ def load_api_key(env_key_name: str = "DEEPSEEK_API_KEY", env_file: str = None) -
 # 4. 记忆状态判断（只依赖抽象接口，不绑死具体模型）
 # ============================================================
 class LLMJudge:
-    """用 LLM 判断记忆状态，并生成自然的确认问句"""
+    """Optional adapter for host-provided messages and model responses."""
 
-    def __init__(self, provider: LLMProvider):
-        # 必须显式传入一个已配置好的 Provider（库不自动创建、不读 env）
+    def __init__(self, provider: LLMProvider, *, judge_messages=None, conflict_messages=None):
         self.provider = provider
+        self.judge_messages = judge_messages
+        self.conflict_messages = conflict_messages
+
+    def _request(self, build_messages, inputs, fallback, text_field):
+        if build_messages is None:
+            return fallback
+        content = self.provider.chat(messages=build_messages(*inputs), temperature=0.3)
+        if content.startswith("```"):
+            content = content.strip("`")
+            if content.startswith("json"):
+                content = content[4:]
+        try:
+            response = json.loads(content)
+        except json.JSONDecodeError:
+            response = None
+        if isinstance(response, dict):
+            return response
+        return {**fallback, text_field: content}
 
     def judge(self, memory_text: str, created_at: str, current_text: str) -> dict:
-        """
-        输入：一条记忆 + 它的记录时间 + 用户当前说的话
-        输出：dict { 'status': 'done'/'ongoing'/'uncertain',
-                     'reply': '自然语言确认问句' }
-        核心要求：回复里【不要】出现具体时间戳，用"之前/上次"等模糊词。
-        """
-        prompt = f"""你是 AI 的长期记忆管理助手。
-
-背景信息：
-- 用户曾说过/做过这样一件事（记忆）："{memory_text}"
-- 这条记忆被记录的时间是：{created_at}
-
-现在用户说："{current_text}"
-请判断这条记忆现在的状态，并生成一句自然的回复：
-1. 状态 status 只能是：done（已完成/已过时）、ongoing（仍在进行）、uncertain（不确定）
-2. 回复 reply 要自然、口语化，像人一样，不要提具体时间戳、不要提"某年某月某日"
-3. 只有当你认为这条记忆和用户当前说的话可能相关时，才在 reply 里向用户确认；否则 reply 可以为空
-
-只输出 JSON，格式：{{"status":"...", "reply":"..."}}"""
-
-        content = self.provider.chat(
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
+        return self._request(
+            self.judge_messages, (memory_text, created_at, current_text),
+            {"status": "uncertain", "reply": ""}, "reply",
         )
-
-        # 去掉可能的 ```json ... ``` 包裹
-        if content.startswith("```"):
-            content = content.strip("`")
-            if content.startswith("json"):
-                content = content[4:]
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError:
-            return {"status": "uncertain", "reply": content}
 
     def detect_conflict(self, old_memory: str, new_memory: str) -> dict:
-        """
-        判断新旧两条记忆是否冲突，以及如何处理。
-
-        输入：旧记忆、新记忆
-        输出：dict {
-            'is_conflict': true/false,     # 是否冲突
-            'action': 'update'/'keep'/'ask', # update=新替旧, keep=保留旧, ask=需确认
-            'reason': '一句话解释'
-        }
-        """
-        prompt = f"""你是 AI 的长期记忆冲突检测器。
-
-有两条关于同一用户的记忆：
-- 旧记忆："{old_memory}"
-- 新记忆："{new_memory}"
-
-请判断这两条记忆是否矛盾/冲突，并决定如何处理：
-1. is_conflict：true 表示矛盾，false 表示不矛盾
-2. action 只能是：
-   - update：新记忆是真实改变，应更新旧记忆
-   - keep：新记忆只是一时情绪/气话，应保留旧记忆
-   - ask：无法确定，需要向用户确认
-3. reason：用一句话解释你的判断
-
-只输出 JSON，格式：{{"is_conflict":true/false,"action":"...","reason":"..."}}"""
-
-        content = self.provider.chat(
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.3,
+        return self._request(
+            self.conflict_messages, (old_memory, new_memory),
+            {"is_conflict": True, "action": "ask", "reason": "No host conflict policy configured."},
+            "reason",
         )
-        if content.startswith("```"):
-            content = content.strip("`")
-            if content.startswith("json"):
-                content = content[4:]
-        try:
-            return json.loads(content)
-        except json.JSONDecodeError:
-            return {"is_conflict": True, "action": "ask", "reason": content}

@@ -1,15 +1,5 @@
 # -*- coding: utf-8 -*-
-"""
-stampmem 核心：统一记忆模型与时间序检索。
 
-本版只实现两个核心能力：
-  1. add()    —— 存一条记忆，自动附带时间戳
-  2. search() —— 按语义检索记忆（后续版本会加"时间过滤 + 失效判断"）
-
-设计思路：
-  - 每条记忆 = 文本 + 向量 + 时间戳(元数据)
-  - 用 ChromaDB 存向量，用 metadata 存时间戳
-"""
 
 from datetime import datetime, timezone
 import json
@@ -91,7 +81,7 @@ class Memory:
             observed_at: 信息被观察/说出的时间；created_at 的明确语义别名
             recorded_at: 实际入库时间，默认当前 UTC，与历史观察时间分开
             event_time: 可选的事件发生时间点；不从观察时间自动填充
-            time_source: captured / provided / inferred 等来源，不代表真实性保证
+            time_source: captured / provided / inferred 等来源。传 unknown 可保留未知观察时间。
         """
         if created_at and observed_at and parse_ts(created_at) != parse_ts(observed_at):
             raise ValueError("created_at 与 observed_at 不一致")
@@ -100,15 +90,16 @@ class Memory:
             raise ValueError("时间核心字段请通过显式参数传入，不能用 metadata 覆盖")
         mem_id = str(uuid.uuid4())
         recorded = parse_ts(recorded_at).isoformat() if recorded_at else datetime.now(timezone.utc).isoformat()
-        ts = observed_at or created_at or recorded
-        parse_ts(ts)  # Reject malformed timestamps before embedding or writing.
+        if time_source == "unknown" and (observed_at is not None or created_at is not None):
+            raise ValueError("未知观察时间不能同时提供 observed_at 或 created_at")
+        ts = None if time_source == "unknown" else observed_at or created_at or recorded
+        if ts is not None:
+            parse_ts(ts)  # Reject malformed timestamps before embedding or writing.
         if event_time is not None:
             parse_ts(event_time)
 
         # 完整字段：时间戳独立存元数据，不混入 embedding 文本
         meta = {
-            "created_at": ts,
-            "observed_at": ts,
             "recorded_at": recorded,
             "updated_at": recorded,
             "time_source": time_source or ("provided" if observed_at or created_at else "captured"),
@@ -116,6 +107,8 @@ class Memory:
             "status": status,
             "confidence": confidence,
         }
+        if ts is not None:
+            meta.update(created_at=ts, observed_at=ts)
         if event_time is not None:
             meta["event_time"] = event_time
         if metadata:

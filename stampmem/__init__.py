@@ -19,4 +19,4 @@ __all__ = [
     "render_context",
     "render_context_with_sources",
 ]
-__version__ = "0.4.4"
+__version__ = "0.5.0"

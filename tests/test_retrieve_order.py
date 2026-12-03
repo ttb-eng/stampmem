@@ -2,7 +2,7 @@
 """
 Memory.retrieve(order="chronological") 的行为测试。
 
-行为契约：
+核心承诺（也是论文 5.18 的实验前提）：
   chronological **不增删任何候选**，只改呈现顺序，因此它只需要时间戳、不需要人工标注。
 """
 from datetime import datetime, timedelta
@@ -52,7 +52,7 @@ def test_chronological_is_ascending(mem):
 
 
 def test_order_actually_differs(mem):
-    """此示例的相关性顺序与时间顺序应不同。"""
+    """如果两种顺序一样，那 5.18 的实验就没有意义 —— 这里断言它确实不同。"""
     sim = mem.retrieve(QUERY, n_results=5)
     chro = mem.retrieve(QUERY, n_results=5, order="chronological")
     assert [h["text"] for h in sim["hits"]] != [h["text"] for h in chro["hits"]]
