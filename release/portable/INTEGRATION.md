@@ -1,0 +1,66 @@
+# stampmem @VERSION@
+
+stampmem 是项目级的本地记忆服务。宿主负责项目绑定和写入授权，stampmem 保存原文、时间和版本，并通过 MCP 返回结构化的检索结果。
+
+宿主提交原文、来源标识和时间，服务负责校验、落库、检索与回读。已归档的对话才能被检索，旧对话需要手动提供并导入。安装后的自动归档由接入宿主提供。
+
+## 架构与数据流
+
+```mermaid
+flowchart LR
+    Host["宿主或本地导入"] -->|"原文、来源和时间"| MCP["stampmem"]
+    MCP -->|"单事务提交"| DB["项目 SQLite<br/>原文、时间索引、FTS5"]
+    Client["MCP 客户端"] -->|"查询或原文引用"| MCP
+    MCP -->|"查找"| DB
+    MCP -->|"原文片段、时间和来源引用"| Client
+```
+
+| 环节 | 接口 | 结果 |
+| --- | --- | --- |
+| 初始化或导入 | `init` 或 `import` | 建立绑定项目与时区的数据库，导入时保存原文与已知时间 |
+| 宿主写入 | `remember` | 提交已授权引用，返回写入状态。相同消息版本可重复提交 |
+| 检索 | `search_memory` | 按关键词和日期查找，返回片段、时间和引用 |
+| 回读 | `read_source` | 返回引用对应的原文，支持分页。旧引用失效后可重新检索 |
+| 运维 | `check`、`backup`、`delete` | 检查、备份和删除指定消息 |
+
+## 运行 MCP
+
+使用 Python 3.10 或更高版本以及具备 FTS5 的 SQLite。MCP 发行版建议安装在独立虚拟环境中。
+
+```sh
+python -m pip install ./@MCP_WHEEL@
+python -m stampmem_mcp.mcp_server --version
+```
+
+本地检索无需模型或模型 API。可选的 WAL 支持见 `--journal` 和 `--sqlite-driver`，常规接入可保留默认设置。
+
+先把以下合成样例保存为 UTF-8 的 `example.jsonl`，再导入测试库：
+
+```json
+{"source_system":"example","conversation_id":"chat-1","message_id":"turn-1","text":"11 月 24 日切换到方案 B，因为方案 A 未通过高峰压测。","observed_at":"2026-12-03T09:00:00+08:00","event_times":["2026-11-24"]}
+```
+
+`observed_at` 表示消息被记录在原会话中的时间，`event_times` 可包含多个事件时间，`recorded_at` 是服务写入时生成的时间。搜索结果在 `time` 下返回前两个字段的规范化时间区间。旧 JSONL 和宿主写入仍可用 `observed_time`，旧 MCP 客户端解析搜索结果时应改读 `time.observed_at`。
+
+```sh
+python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-project --timezone Asia/Shanghai import ./example.jsonl
+```
+
+参考 `mcp.example.json` 连接本地 stdio。示例使用常见的 `mcpServers` 配置结构，启动参数按宿主格式填写。在 Windows 上将 `command` 指向虚拟环境的 `Scripts/python.exe`。数据库路径、项目名和时区应与导入时对应。新开一个会话，按事件日期 11 月 24 日查询「方案」，再通过 `read_source` 核对原话。
+
+空项目可用同一组数据库、项目和时区参数运行 `init`。服务打开已有数据库，路径错误时在 stderr 报告失败。预览版创建的 MCP SQLite 库可用相同参数打开，升级前可用原环境执行 `backup`。迁移到另一设备时，先备份到独立文件，在新环境执行 `check` 并抽查检索后再切换连接配置。旧 Chroma 库转换属于独立迁移流程。
+
+`mcp_contract.json` 定义工具的参数、返回形状及错误码。宿主可通过 `tools/list` 获取已经启用的工具。
+
+## 为上架平台制作适配包
+
+| 适配项 | 平台侧负责的工作 |
+| --- | --- |
+| 安装与启动 | 提供平台认可的运行时和安装方式，将项目目录、时区与 stdio 启动命令配置好 |
+| 展示与审核 | 添加平台所需的名称、图标、分类、复现样例、依赖和数据用途说明 |
+| 项目权限 | 绑定工作区与记忆库。多项目使用各自的连接配置，跨项目查询由宿主明确授权 |
+| 主动归档 | 在宿主提供正式消息事件时，提交获授权的原文、会话及消息身份、原始时间 |
+
+`serve` 默认注册搜索和原文回读。支持授权写入的宿主可以配置 `serve --inbox /path/to/authorized-inbox`。宿主以随机 32 位小写十六进制 ID 加 `.json` 为文件名，把消息写到受操作系统权限保护的任务目录。将不带扩展名的 ID 作为 `message_ref` 交给工具，撤销授权时移除相应文件。宿主需要限制消息来源与项目，并避免把该目录交给不受信任的进程写入。支持聊天事件的宿主可在项目启用自动记忆后主动提交重要消息。没有自动接入时可使用显式导入。
+
+首轮平台验收覆盖安装、同项目换会话查询、项目隔离、回读来源及授权写入。平台配置和提审材料随各平台单独交付。

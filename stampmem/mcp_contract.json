@@ -1,0 +1,527 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "contract_version": "1.0",
+  "$defs": {
+    "time_filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": [
+            "observed",
+            "event"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "format": "date"
+        },
+        "until": {
+          "type": "string",
+          "format": "date"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "filter",
+            "boost"
+          ],
+          "default": "filter"
+        }
+      },
+      "required": [
+        "axis",
+        "from",
+        "until"
+      ]
+    },
+    "resolved_time": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "type": "string",
+          "enum": [
+            "observed",
+            "event"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "format": "date"
+        },
+        "until": {
+          "type": "string",
+          "format": "date"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "filter",
+            "boost"
+          ],
+          "default": "filter"
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "axis",
+        "from",
+        "until",
+        "mode",
+        "timezone"
+      ]
+    },
+    "time_span": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "precision": {
+          "type": "string",
+          "enum": [
+            "timestamp",
+            "day",
+            "month",
+            "year",
+            "range"
+          ]
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "source",
+            "host_capture",
+            "archive_range",
+            "explicit_event"
+          ]
+        },
+        "original_value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 256
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "start_utc",
+        "end_utc",
+        "precision",
+        "basis",
+        "original_value",
+        "timezone"
+      ]
+    },
+    "message_times": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observed_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/time_span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_times": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/time_span"
+          }
+        }
+      },
+      "required": [
+        "observed_at",
+        "event_times"
+      ]
+    },
+    "index_state": {
+      "type": "string",
+      "enum": [
+        "ready",
+        "pending",
+        "disabled"
+      ]
+    },
+    "hit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "source_label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "time": {
+          "$ref": "#/$defs/message_times"
+        },
+        "time_match": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "contained",
+                "overlap"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "text",
+        "source_label",
+        "time",
+        "time_match",
+        "source_ref"
+      ]
+    },
+    "retrieval": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": [
+            "time",
+            "keyword",
+            "hybrid"
+          ]
+        },
+        "applied_time": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/resolved_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "degraded_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "vector_pending",
+                "vector_unavailable",
+                "time_filter_unsupported"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "terms_truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "channel",
+        "applied_time",
+        "degraded_reason",
+        "terms_truncated"
+      ]
+    },
+    "tool_error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "INVALID_ARGUMENT",
+            "WRITE_NOT_AUTHORIZED",
+            "VERSION_CONFLICT",
+            "SOURCE_UNAVAILABLE",
+            "STORAGE_BUSY",
+            "DEADLINE_EXCEEDED",
+            "STORAGE_ERROR"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "code",
+        "message",
+        "retryable"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "remember",
+      "description": "按宿主授权的消息引用归档原文，返回写入状态和入库时间。",
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "message_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "message_ref"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "created",
+              "revised",
+              "duplicate"
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "index_state": {
+            "$ref": "#/$defs/index_state"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "recorded_at",
+          "index_state"
+        ]
+      }
+    },
+    {
+      "name": "search_memory",
+      "description": "按关键词、观察时间或事件时间搜索当前项目，返回片段、时间和来源引用。",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "time": {
+            "$ref": "#/$defs/time_filter"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 5
+          }
+        },
+        "required": [],
+        "anyOf": [
+          {
+            "required": [
+              "query"
+            ]
+          },
+          {
+            "required": [
+              "time"
+            ],
+            "properties": {
+              "time": {
+                "properties": {
+                  "mode": {
+                    "const": "filter"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "hits": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/$defs/hit"
+            }
+          },
+          "retrieval": {
+            "$ref": "#/$defs/retrieval"
+          },
+          "index_state": {
+            "$ref": "#/$defs/index_state"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "hits",
+          "retrieval",
+          "index_state",
+          "truncated"
+        ]
+      }
+    },
+    {
+      "name": "read_source",
+      "description": "按有效的搜索引用读取原文，支持字符偏移和长度参数。",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65536,
+            "default": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 4096
+          }
+        },
+        "required": [
+          "source_ref"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "source_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "time": {
+            "$ref": "#/$defs/message_times"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65536
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "text",
+          "source_label",
+          "time",
+          "next_offset"
+        ]
+      }
+    }
+  ]
+}

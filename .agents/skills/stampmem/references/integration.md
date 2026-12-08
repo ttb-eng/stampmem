@@ -1,6 +1,17 @@
 # Integrate stampmem with an agent
 
-Install `stampmem` in the virtual environment used by the host application.
+## Local MCP tools
+
+Use the host's authorized project connection. The host binds the database, project, timezone and optional write inbox when starting the server.
+
+- **Search:** Call `search_memory` with a `query` and optionally `time`. For when a conversation occurred use `time.axis="observed"`, and for when an event occurred use `"event"`. Provide absolute dates `from` and exclusive `until`. An unresolved date can use a content query. A successful empty result can be refined within the same project.
+- **Read the source:** Pass the returned `source_ref` to `read_source`. If the source is unavailable, repeat the search within the same project. Read further parts only when necessary.
+- **Archive:** Call `remember` only with a host-authorized `message_ref`. When automatic archiving is enabled, the host supplies selected messages with their original identity and time. A missing write tool or reference means the host must supply authorization or offer manual import.
+- **Handle errors:** Distinguish missing evidence from a temporarily unavailable store. Retry a transient write with the same authorized message and version. Confirm success from the receipt. Leave project and file selection to the host.
+
+## Existing Python backend
+
+If the integration uses the original Python library, install `stampmem` in its virtual environment.
 
 ```sh
 python -m pip install "stampmem @ git+https://github.com/ttb-eng/stampmem.git@v0.5.0"
@@ -41,3 +52,9 @@ Pass no `excerpts` when the application has no reliable excerpt. A stale, delete
 - Before dropping old context by FIFO, check the exact archived source with `stampmem.host.evict_archived`. Use the source reference returned by a search for an authorized single read.
 
 The host owns any model instructions and message construction. The optional `LLMJudge` accepts message-builder callbacks for status and conflict checks.
+
+## Time fields and archive coverage
+
+For standalone MCP imports and host writes, use `observed_at` for the original message time and `event_times` for explicitly supplied event dates. MCP 1.0.1 returns these as spans beneath `time`. The write receipt's `recorded_at` is the database write time. The original Python backend uses singular `event_time` for its single event field.
+
+Search covers archived conversations. When asked about conversations from before installation, ask the host to import user-provided records with their known timestamps, then search the archive.

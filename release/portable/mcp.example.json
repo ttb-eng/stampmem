@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "stampmem": {
+      "command": "/absolute/path/to/venv/python",
+      "args": [
+        "-m",
+        "stampmem_mcp.mcp_server",
+        "--db",
+        "/absolute/path/to/project-memory.sqlite3",
+        "--project",
+        "example-project",
+        "--timezone",
+        "Asia/Shanghai",
+        "serve"
+      ]
+    }
+  }
+}
