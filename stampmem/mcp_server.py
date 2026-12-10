@@ -282,6 +282,7 @@ def main(argv=None):
     serve.add_argument("--inbox", help="Trusted host directory with authorized message envelopes")
     ingest = commands.add_parser("import", help="Import explicitly selected UTF-8 JSONL")
     ingest.add_argument("file")
+    commands.add_parser("archive-message", help="Archive one host-authorized UTF-8 JSON message from stdin")
     commands.add_parser("check", help="Check SQLite and keyword index consistency")
     backup = commands.add_parser("backup", help="Write a consistent backup at a new local path")
     backup.add_argument("destination")
@@ -305,6 +306,15 @@ def main(argv=None):
             print(encode_json({"initialized": True}))
         elif args.command == "import":
             print(encode_json(import_jsonl(store, args.file)))
+        elif args.command == "archive-message":
+            raw = sys.stdin.buffer.read(_ENVELOPE_BYTES + 1)
+            try:
+                if len(raw) > _ENVELOPE_BYTES:
+                    raise ValueError
+                entry = json.loads(raw.decode("utf-8"))
+            except (ValueError, RecursionError) as exc:
+                raise MemoryErrorDetail("INVALID_ARGUMENT", "Expected one UTF-8 JSON message within 256 KiB.") from exc
+            print(encode_json(store.write(entry)))
         elif args.command == "check":
             result = store.check()
             print(encode_json(result))

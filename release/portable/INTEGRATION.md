@@ -19,6 +19,7 @@ flowchart LR
 | --- | --- | --- |
 | 初始化或导入 | `init` 或 `import` | 建立绑定项目与时区的数据库，导入时保存原文与已知时间 |
 | 宿主写入 | `remember` | 提交已授权引用，返回写入状态。相同消息版本可重复提交 |
+| 宿主自动归档 | `archive-message` | 宿主进程通过 stdin 提交单条已授权消息，返回写入回执 |
 | 检索 | `search_memory` | 按关键词和日期查找，返回片段、时间和引用 |
 | 会话续接 | `session_context` | 返回当前项目时间、最近观察时间和原文片段 |
 | 回读 | `read_source` | 返回引用对应的原文，支持分页。旧引用失效后可重新检索 |
@@ -76,3 +77,29 @@ python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-projec
 `serve` 默认注册搜索和原文回读。支持授权写入的宿主可以配置 `serve --inbox /path/to/authorized-inbox`。宿主以随机 32 位小写十六进制 ID 加 `.json` 为文件名，把消息写到受操作系统权限保护的任务目录。将不带扩展名的 ID 作为 `message_ref` 交给工具，撤销授权时移除相应文件。宿主需要限制消息来源与项目，并避免把该目录交给不受信任的进程写入。支持聊天事件的宿主可在项目启用自动记忆后主动提交重要消息。没有自动接入时可使用显式导入。
 
 首轮平台验收覆盖安装、同项目换会话查询、项目隔离、回读来源及授权写入。平台配置和提审材料随各平台单独交付。
+
+## 宿主自动归档
+
+宿主在项目启用归档后，将允许保存的消息转换为与 JSONL 导入相同的单条消息对象，通过 stdin 提交。此命令要求项目库已初始化。它只接收一条 UTF-8 JSON，最大 256 KiB，沿用消息正文和字段的校验规则。stdout 返回 JSON 回执，非零退出表示写入失败。重试使用同一个 `source_system`、`conversation_id`、`message_id` 和 `source_revision`，重复事件返回 `duplicate`。
+
+```sh
+python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-project --timezone Asia/Shanghai archive-message
+```
+
+适配器负责选择已授权的消息、保留稳定标识、传入可信的原始时间，并处理失败重试。拿不到原始时间时，留空 `observed_at`，服务会单独记录入库时间。此命令由宿主进程执行，未注册成 MCP 工具。MCP 可使用默认读取配置，模型不参与决定每条已授权消息是否实际落库。连接相同项目库的其他宿主可以读取已有记录。
+
+| 宿主 | 候选接入点 | 验收状态 |
+| --- | --- | --- |
+| DSH | 原生插件的持久会话事件 | 已验证现有 MCP 读取配置，待真机归档 |
+| Codex | 受信任的生命周期 Hook | 官方文档提供机制，待验证当前运行环境 |
+| Claude Code | 项目 Hook 与会话事件数据 | 官方文档提供机制，待真机验收 |
+| WorkBuddy | WorkBuddy Code CLI 或 Enterprise 的 Hook | 官方文档提供机制，桌面市场版待单独核验 |
+| Cursor | 项目 Hook，验证消息事件与保存位置 | 已找到 Hook 接入点，待真机验收 |
+
+统一验收使用隔离项目和合成消息。确认开启前无写入，开启后原文被归档且可按原始日期找到，同一事件重放不产生两份记录。换会话或换到第二个连接同一数据库的宿主，核对返回的时间和原文。不能提供消息事件或本地执行能力的宿主可以在已接入 MCP 时提供只读检索，历史可用显式导入。
+
+## DSH 接入排查
+
+DSH 的通用 MCP 连接可用于读取已归档的记忆。独立安装包的启动模块是 `stampmem_mcp.mcp_server`。使用包内的 `mcp.example.json` 作为配置参考，并确保初始化与启动使用相同的数据库、项目和时区。
+
+用 `tools/list` 检查连接。1.1.0 默认提供 `search_memory`、`session_context` 和 `read_source`。可信宿主配置写入后，列表还会出现 `remember`。只启用工具不会触发归档。自动归档还需要 DSH 侧的适配器在获准的消息提交后生成授权记录并触发写入。没有适配器时，可通过 `import` 将用户选定的原文写入本地库。

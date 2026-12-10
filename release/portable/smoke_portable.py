@@ -32,6 +32,8 @@ async def check(root):
             "--project", "smoke", "--timezone", "Asia/Shanghai"]
     missing = subprocess.run([sys.executable, *base, "serve"], capture_output=True)
     assert missing.returncode == 1 and b"Project database not found" in missing.stderr
+    missing_write = subprocess.run([sys.executable, *base, "archive-message"], input=b"{}", capture_output=True)
+    assert missing_write.returncode == 1 and b"Project database not found" in missing_write.stderr
     assert not db_path.exists()
     subprocess.run([sys.executable, *base, "init"], capture_output=True, check=True)
     save = StdioServerParameters(command=sys.executable, args=[*base, "serve", "--inbox", str(inbox)])
@@ -47,6 +49,17 @@ async def check(root):
             written = await session.call_tool("remember", {"message_ref": reference})
             assert not written.isError and written.structuredContent["status"] == "created"
 
+        hook_entry = dict(entry, message_id="hook-message", text="容量复核通过。",
+                          observed_at="2026-12-02T10:00:00+08:00", event_times=[])
+        payload = json.dumps(hook_entry, ensure_ascii=False).encode("utf-8")
+        hook = [sys.executable, *base, "archive-message"]
+        assert json.loads(subprocess.run(hook, input=payload, capture_output=True, check=True).stdout)["status"] == "created"
+        assert json.loads(subprocess.run(hook, input=payload, capture_output=True, check=True).stdout)["status"] == "duplicate"
+        invalid = subprocess.run(hook, input=b"not-json PRIVATE_SENTINEL", capture_output=True)
+        assert invalid.returncode == 1 and not invalid.stdout and b"PRIVATE_SENTINEL" not in invalid.stderr
+        oversized = subprocess.run(hook, input=b" " * (256 * 1024) + payload, capture_output=True)
+        assert oversized.returncode == 1 and not oversized.stdout
+
         async with stdio_client(search, errlog=log) as streams, ClientSession(*streams) as session:
             await session.initialize()
             assert {item.name for item in (await session.list_tools()).tools} == {
@@ -56,6 +69,12 @@ async def check(root):
             assert not startup.isError and startup.structuredContent["hits"]
             assert startup.structuredContent["current_time"] == "2026-12-04T00:00:00+08:00"
             assert startup.structuredContent["last_observed_at"]["original_value"] == "2026-12-03T09:00:00+08:00"
+            from_hook = await session.call_tool("search_memory", {"time": {
+                "axis": "observed", "from": "2026-12-02", "until": "2026-12-03",
+            }})
+            hook_hit, = from_hook.structuredContent["hits"]
+            hook_source = await session.call_tool("read_source", {"source_ref": hook_hit["source_ref"]})
+            assert hook_source.structuredContent["text"] == hook_entry["text"]
             yesterday = await session.call_tool("search_memory", {"relative_time": {
                 "axis": "observed", "current_time": "2026-12-03T17:00:00Z", "days_ago": 1
             }})
@@ -77,11 +96,11 @@ async def check(root):
         [sys.executable, "-m", "stampmem_mcp.mcp_server", "--db", str(backup),
          "--project", "smoke", "--timezone", "Asia/Shanghai", "check"], capture_output=True, check=True,
     )
-    assert json.loads(restored.stdout) == {"ok": True, "current_messages": 1}
+    assert json.loads(restored.stdout) == {"ok": True, "current_messages": 2}
     calendar = root / "calendar"
     exported = subprocess.run([sys.executable, *base, "export-calendar", str(calendar)],
                               capture_output=True, check=True)
-    assert json.loads(exported.stdout) == {"messages": 1}
+    assert json.loads(exported.stdout) == {"messages": 2}
     records = (calendar / "2026/12/03/messages.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(records[0])["text"] == expected
 
@@ -92,4 +111,4 @@ if __name__ == "__main__":
     )), "Run in a clean environment with only the standalone MCP installed."
     with TemporaryDirectory(prefix="stampmem_portable_smoke_") as path:
         anyio.run(check, Path(path))
-    print("Passed: version, missing-database guard, tool contract, writes, restart search, and backup.")
+    print("Passed: installation, MCP and host writes, duplicate replay, restart search, and backup.")
