@@ -20,8 +20,10 @@ flowchart LR
 | 初始化或导入 | `init` 或 `import` | 建立绑定项目与时区的数据库，导入时保存原文与已知时间 |
 | 宿主写入 | `remember` | 提交已授权引用，返回写入状态。相同消息版本可重复提交 |
 | 检索 | `search_memory` | 按关键词和日期查找，返回片段、时间和引用 |
+| 会话续接 | `session_context` | 返回当前项目时间、最近观察时间和原文片段 |
 | 回读 | `read_source` | 返回引用对应的原文，支持分页。旧引用失效后可重新检索 |
 | 运维 | `check`、`backup`、`delete` | 检查、备份和删除指定消息 |
+| 日期归档浏览 | `export-calendar` | 将当前记录导出为本地年／月／日 JSONL 快照 |
 
 ## 运行 MCP
 
@@ -51,6 +53,16 @@ python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-projec
 空项目可用同一组数据库、项目和时区参数运行 `init`。服务打开已有数据库，路径错误时在 stderr 报告失败。预览版创建的 MCP SQLite 库可用相同参数打开，升级前可用原环境执行 `backup`。迁移到另一设备时，先备份到独立文件，在新环境执行 `check` 并抽查检索后再切换连接配置。旧 Chroma 库转换属于独立迁移流程。
 
 `mcp_contract.json` 定义工具的参数、返回形状及错误码。宿主可通过 `tools/list` 获取已经启用的工具。
+
+## 会话续接与按时间检索
+
+宿主可以在创建会话时、生成首轮回复前，调用 `session_context`。传入宿主时钟给出的带时区时间戳 `current_time`，可选 `limit` 控制返回的片段数。结果包含项目时区的当前时间、`last_observed_at` 时间区间及原文片段，空库或只有未知日期时，最近观察时间返回 `null`。它描述最近归档消息的观察时间。宿主负责在每轮刷新当前时间，并将工具结果交给模型。
+
+对明确日期，给 `search_memory` 传 `time`，默认先限定日期范围，再按可选关键词检索。对今天或昨天，宿主可传 `relative_time`，包含 `axis`、`current_time` 和 `days_ago`，其中 0 表示当天，1 表示昨天，按项目时区计算。消息日期用 `observed`，事情发生日期用 `event`。语义判断和总结由宿主处理。
+
+## 年／月／日浏览目录
+
+对已有库执行 `export-calendar ./calendar-snapshot`。目标目录应是尚不存在的路径，父目录需已存在。导出是一次性快照，SQLite 仍是写入与检索的依据。精确到日或更细的记录写入项目时区的 `YYYY/MM/DD/messages.jsonl`。仅有月份、仅有年份、日期范围、日期未知的记录分别进入 `YYYY/MM/unknown-day.jsonl`、`YYYY/unknown-month.jsonl`、`date-ranges/messages.jsonl`、`undated/messages.jsonl`。每行含原文、来源标识、版本和三个时间字段。
 
 ## 为上架平台制作适配包
 

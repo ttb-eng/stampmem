@@ -9,7 +9,7 @@ import json
 import os
 import re
 import sqlite3
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import unicodedata
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -81,12 +81,17 @@ def _day_start(day, zone):
     return _utc(datetime.combine(day, time.min, tzinfo=zone))
 
 
+def _instant(value):
+    instant = datetime.fromisoformat(value.removesuffix("Z") + "+00:00" if value.endswith("Z") else value)
+    if instant.utcoffset() is None:
+        raise ValueError
+    return instant
+
+
 def _span(value, zone, basis):
     try:
         if isinstance(value, str) and not _CALENDAR.fullmatch(value):
-            instant = datetime.fromisoformat(value.removesuffix("Z") + "+00:00" if value.endswith("Z") else value)
-            if instant.utcoffset() is None:
-                raise ValueError
+            instant = _instant(value)
             start, end = _utc(instant), _utc(instant + timedelta(microseconds=1))
             precision, original, used_zone = "timestamp", value, None
         else:
@@ -289,6 +294,69 @@ class MemoryStore:
         except (ValueError, OverflowError) as exc:
             raise _invalid("Date range must span 1 to 366 days, with an exclusive end.") from exc
         return {**condition, "mode": condition.get("mode", "filter"), "timezone": self.zone.key}, bounds
+
+    def project_time(self, current_time):
+        try:
+            return _instant(current_time).astimezone(self.zone)
+        except (AttributeError, ValueError, OverflowError) as exc:
+            raise _invalid("Supply a timezone-qualified current timestamp.") from exc
+
+    def recent(self, current_time, limit):
+        """Return the latest dated records as of the supplied host clock."""
+        now = self.project_time(current_time)
+        with self.connection() as db:
+            rows = db.execute(
+                """SELECT v.id, v.payload FROM spans s
+                   JOIN versions v ON v.id=s.record_id
+                   WHERE s.axis='observed' AND s.start<=?
+                   ORDER BY s.start DESC, s.record_id DESC LIMIT ?""", (_utc(now), limit)
+            ).fetchall()
+        return now, [(record_id, json.loads(payload), None) for record_id, payload in rows]
+
+    def export_calendar(self, destination):
+        """Export current records to a new, date-organized JSONL snapshot."""
+        path = Path(destination).absolute()
+        if path.exists() or path.is_symlink():
+            raise FileExistsError("Export destination already exists.")
+        with TemporaryDirectory(prefix=".stampmem-calendar-", dir=path.parent) as temporary:
+            snapshot = Path(temporary) / "calendar"
+            snapshot.mkdir()
+            count = 0
+            with self.connection() as db:
+                rows = db.execute(
+                    """SELECT v.source, v.conversation, v.message, v.revision, v.recorded_at, v.payload
+                       FROM heads h JOIN versions v ON h.record_id=v.id ORDER BY v.id"""
+                )
+                for source, conversation, message, revision, recorded, raw in rows:
+                    record = json.loads(raw)
+                    times = record.pop("time")
+                    observed = times["observed_time"]
+                    target = snapshot / "undated" / "messages.jsonl"
+                    if observed:
+                        day = _instant(observed["start_utc"]).astimezone(self.zone).date().isoformat()
+                        year, month, day_of_month = day.split("-")
+                        precision = observed["precision"]
+                        if precision in {"timestamp", "day"}:
+                            target = snapshot / year / month / day_of_month / "messages.jsonl"
+                        elif precision == "month":
+                            target = snapshot / year / month / "unknown-day.jsonl"
+                        elif precision == "year":
+                            target = snapshot / year / "unknown-month.jsonl"
+                        else:
+                            target = snapshot / "date-ranges" / "messages.jsonl"
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with target.open("a", encoding="utf-8", newline="\n") as stream:
+                        stream.write(encode_json({**record, "source_system": source,
+                                                  "conversation_id": conversation, "message_id": message,
+                                                  "source_revision": revision, "recorded_at": recorded,
+                                                  "observed_at": observed, "event_times": times["event_times"]}) + "\n")
+                    count += 1
+            (snapshot / "manifest.json").write_text(
+                encode_json({"project": self.project, "timezone": self.zone.key, "messages": count}),
+                encoding="utf-8",
+            )
+            snapshot.rename(path)
+        return {"messages": count}
 
     def search(self, *, query=None, time=None, limit=5):
         applied, bounds = self._query_time(time)

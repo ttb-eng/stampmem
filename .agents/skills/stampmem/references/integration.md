@@ -58,3 +58,7 @@ The host owns any model instructions and message construction. The optional `LLM
 For standalone MCP imports and host writes, use `observed_at` for the original message time and `event_times` for explicitly supplied event dates. MCP 1.0.1 returns these as spans beneath `time`. The write receipt's `recorded_at` is the database write time. The original Python backend uses singular `event_time` for its single event field.
 
 Search covers archived conversations. When asked about conversations from before installation, ask the host to import user-provided records with their known timestamps, then search the archive.
+
+## MCP 1.1.0 session context
+
+A host with access to MCP 1.1.0 can call `session_context` before the first reply with its timezone-qualified `current_time`. The service returns the project-local clock, the most recent archived observation span, and source-backed excerpts. For relative dates, pass `relative_time` to `search_memory` with `axis`, `current_time`, and `days_ago`. Use the absolute `time` filter for other explicit ranges. The host controls which authorized messages to archive and generates the user-facing summary. In MCP 1.0.1, use the existing absolute date filter.

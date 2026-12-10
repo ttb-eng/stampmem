@@ -42,7 +42,7 @@ async def check(root):
             assert info.serverInfo.version == version("stampmem"), info.serverInfo.version
             assert info.instructions is None and info.capabilities.prompts is None
             assert {item.name for item in (await session.list_tools()).tools} == {
-                "remember", "search_memory", "read_source"
+                "remember", "search_memory", "session_context", "read_source"
             }
             written = await session.call_tool("remember", {"message_ref": reference})
             assert not written.isError and written.structuredContent["status"] == "created"
@@ -50,8 +50,16 @@ async def check(root):
         async with stdio_client(search, errlog=log) as streams, ClientSession(*streams) as session:
             await session.initialize()
             assert {item.name for item in (await session.list_tools()).tools} == {
-                "search_memory", "read_source"
+                "search_memory", "session_context", "read_source"
             }
+            startup = await session.call_tool("session_context", {"current_time": "2026-12-04T00:00:00+08:00"})
+            assert not startup.isError and startup.structuredContent["hits"]
+            assert startup.structuredContent["current_time"] == "2026-12-04T00:00:00+08:00"
+            assert startup.structuredContent["last_observed_at"]["original_value"] == "2026-12-03T09:00:00+08:00"
+            yesterday = await session.call_tool("search_memory", {"relative_time": {
+                "axis": "observed", "current_time": "2026-12-03T17:00:00Z", "days_ago": 1
+            }})
+            assert not yesterday.isError and len(yesterday.structuredContent["hits"]) == 1
             for axis, start, end in (("event", "2026-11-24", "2026-11-25"),
                                      ("observed", "2026-12-03", "2026-12-04")):
                 result = await session.call_tool("search_memory", {
@@ -70,6 +78,12 @@ async def check(root):
          "--project", "smoke", "--timezone", "Asia/Shanghai", "check"], capture_output=True, check=True,
     )
     assert json.loads(restored.stdout) == {"ok": True, "current_messages": 1}
+    calendar = root / "calendar"
+    exported = subprocess.run([sys.executable, *base, "export-calendar", str(calendar)],
+                              capture_output=True, check=True)
+    assert json.loads(exported.stdout) == {"messages": 1}
+    records = (calendar / "2026/12/03/messages.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(records[0])["text"] == expected
 
 
 if __name__ == "__main__":

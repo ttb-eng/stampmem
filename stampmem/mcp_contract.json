@@ -382,6 +382,16 @@
           "time": {
             "$ref": "#/$defs/time_filter"
           },
+          "relative_time": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "axis": {"enum": ["observed", "event"]},
+              "current_time": {"type": "string", "format": "date-time", "maxLength": 64},
+              "days_ago": {"type": "integer", "minimum": 0, "maximum": 366}
+            },
+            "required": ["axis", "current_time", "days_ago"]
+          },
           "limit": {
             "type": "integer",
             "minimum": 1,
@@ -390,7 +400,9 @@
           }
         },
         "required": [],
+        "not": {"required": ["time", "relative_time"]},
         "anyOf": [
+          {"required": ["relative_time"]},
           {
             "required": [
               "query"
@@ -445,6 +457,36 @@
           "index_state",
           "truncated"
         ]
+      }
+    },
+    {
+      "name": "session_context",
+      "description": "返回当前项目时间、最近的观察时间和带来源引用的历史片段。",
+      "annotations": {"readOnlyHint": true, "openWorldHint": false},
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "current_time": {"type": "string", "format": "date-time", "maxLength": 64},
+          "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}
+        },
+        "required": ["current_time"]
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {"type": "string"},
+          "project": {"type": "string"},
+          "timezone": {"type": "string"},
+          "current_time": {"type": "string", "format": "date-time"},
+          "last_observed_at": {
+            "anyOf": [{"$ref": "#/$defs/time_span"}, {"type": "null"}]
+          },
+          "hits": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/hit"}},
+          "truncated": {"type": "boolean"}
+        },
+        "required": ["request_id", "project", "timezone", "current_time", "last_observed_at", "hits", "truncated"]
       }
     },
     {

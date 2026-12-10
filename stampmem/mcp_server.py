@@ -2,6 +2,7 @@
 
 import argparse
 from collections import OrderedDict
+from datetime import timedelta
 from importlib import import_module
 from importlib.resources import files
 import json
@@ -97,10 +98,32 @@ class LocalMemoryTools:
         ):
             self.references.popitem(last=False)
 
-    def search_memory(self, request_id, **arguments):
+    def search_memory(self, request_id, *, relative_time=None, **arguments):
+        if relative_time is not None:
+            if "time" in arguments:
+                raise MemoryErrorDetail("INVALID_ARGUMENT", "Supply only one time filter.")
+            day = self.store.project_time(relative_time["current_time"]).date()
+            try:
+                day -= timedelta(days=relative_time["days_ago"])
+                until = day + timedelta(days=1)
+            except OverflowError as exc:
+                raise MemoryErrorDetail("INVALID_ARGUMENT", "Relative date is outside the calendar.") from exc
+            arguments["time"] = {"axis": relative_time["axis"], "from": day.isoformat(),
+                                 "until": until.isoformat()}
         hits, retrieval = self.store.search(**arguments)
         result = {"request_id": request_id, "hits": [], "retrieval": retrieval,
                   "index_state": "disabled", "truncated": False}
+        return self._attach_hits(result, hits)
+
+    def session_context(self, request_id, current_time, limit=5):
+        now, hits = self.store.recent(current_time, limit)
+        latest = hits[0][1]["time"]["observed_time"] if hits else None
+        result = {"request_id": request_id, "project": self.store.project,
+                  "timezone": self.store.zone.key, "current_time": now.isoformat(),
+                  "last_observed_at": latest, "hits": [], "truncated": False}
+        return self._attach_hits(result, hits)
+
+    def _attach_hits(self, result, hits):
         found = {}
         for record_id, entry, match in hits:
             source_ref = uuid4().hex
@@ -119,7 +142,7 @@ class LocalMemoryTools:
         if found:
             with self.lock:
                 now = self.clock()
-                self.references[request_id] = (now + 300, found)
+                self.references[result["request_id"]] = (now + 300, found)
                 self._prune(now)
         return result
 
@@ -174,8 +197,8 @@ def create_server(service):
         try:
             if not input_validator.is_valid(arguments):
                 raise MemoryErrorDetail("INVALID_ARGUMENT", "Arguments do not conform to the tool schema.")
-            if name == "search_memory":
-                result = service.search_memory(request_id, **arguments)
+            if name in {"search_memory", "session_context"}:
+                result = getattr(service, name)(request_id, **arguments)
             else:
                 result = {"request_id": request_id, **getattr(service, name)(**arguments)}
             if not output_validator.is_valid(result):
@@ -262,6 +285,8 @@ def main(argv=None):
     commands.add_parser("check", help="Check SQLite and keyword index consistency")
     backup = commands.add_parser("backup", help="Write a consistent backup at a new local path")
     backup.add_argument("destination")
+    export = commands.add_parser("export-calendar", help="Export current records to a new date-organized directory")
+    export.add_argument("destination")
     delete = commands.add_parser("delete", help="Delete a message and block replay of that identity")
     delete.add_argument("source_system")
     delete.add_argument("conversation_id")
@@ -287,6 +312,8 @@ def main(argv=None):
         elif args.command == "backup":
             store.backup(args.destination)
             print(encode_json({"backup": "created"}))
+        elif args.command == "export-calendar":
+            print(encode_json(store.export_calendar(args.destination)))
         elif args.command == "delete":
             print(encode_json({"deleted": store.delete(args.source_system, args.conversation_id, args.message_id)}))
         else:
