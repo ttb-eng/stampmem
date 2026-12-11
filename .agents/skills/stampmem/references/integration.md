@@ -1,5 +1,19 @@
 # Integrate stampmem with an agent
 
+## First use and setup
+
+Check whether the current project has an authorized stampmem connection. A working search tool verifies access to read archived records. Report manual writing only after a write receipt. Report automatic archiving only after a normal host message triggers a write without an explicit save request and the record can be read back in a new session.
+
+If there is no backend, offer the [standalone MCP deployment guide](https://github.com/ttb-eng/stampmem/blob/main/release/portable/INTEGRATION.md#跨平台安装与部署). Explain that the skill download is small, and the separate Windows Python 3.10+ environment measured around 70 MB, excluding the system Python installation and stored messages. The standalone package uses SQLite with FTS5. Chroma and embedding models apply only to the separate legacy vector-backed library.
+
+## Local notes without the backend
+
+If the user prefers to skip installation and the host has authorized persistent local file access, offer manual project notes. Use a user-approved location and an append-only UTF-8 JSONL file. For each explicitly selected message, write one object with `source_system`, `conversation_id`, `message_id`, `text`, and optionally `observed_at` and `event_times`. Use stable source IDs when available. If no original ID exists, generate one with a host tool and retain it for later reuse. Read back the file to confirm a save and check for the same identity before retrying. The resulting file can later be imported through the standalone MCP command.
+
+Use a trusted host clock to obtain a current timestamp when recording a new observation. Windows PowerShell can use `Get-Date -Format o`; an equivalent host clock or other local runtime is fine. For older messages use the original host-provided or user-confirmed time and omit `observed_at` if unknown. Keep any explicitly confirmed event time separate. Never infer an original message time from the current clock.
+
+Describe this as manual local notes. It requires a file write and verification for each save. Cross-session lookup depends on the later session having access to the same project files. If local file access is unavailable, provide the selected text for the user to save and report that no local record was written.
+
 ## Local MCP tools
 
 Use the host's authorized project connection. The host binds the database, project, timezone and optional write inbox when starting the server.
@@ -58,7 +72,3 @@ The host owns any model instructions and message construction. The optional `LLM
 For standalone MCP imports and host writes, use `observed_at` for the original message time and `event_times` for explicitly supplied event dates. MCP 1.0.1 returns these as spans beneath `time`. The write receipt's `recorded_at` is the database write time. The original Python backend uses singular `event_time` for its single event field.
 
 Search covers archived conversations. When asked about conversations from before installation, ask the host to import user-provided records with their known timestamps, then search the archive.
-
-## MCP 1.1.0 session context
-
-A host with access to MCP 1.1.0 can call `session_context` before the first reply with its timezone-qualified `current_time`. The service returns the project-local clock, the most recent archived observation span, and source-backed excerpts. For relative dates, pass `relative_time` to `search_memory` with `axis`, `current_time`, and `days_ago`. Use the absolute `time` filter for other explicit ranges. The host controls which authorized messages to archive and generates the user-facing summary. In MCP 1.0.1, use the existing absolute date filter.
