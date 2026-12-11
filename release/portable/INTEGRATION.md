@@ -4,6 +4,46 @@ stampmem 是项目级的本地记忆服务。宿主负责项目绑定和写入�
 
 宿主提交原文、来源标识和时间，服务负责校验、落库、检索与回读。已归档的对话才能被检索，旧对话需要手动提供并导入。安装后的自动归档由接入宿主提供。
 
+## 跨平台安装与部署
+
+stampmem 的接口适用于任何能够接入本地 MCP 或运行本地适配器的 Agent 宿主。DSH 是其中一个适配示例。判断是否能自动归档时，以用户正在使用的宿主、版本和运行环境为准。
+
+| 希望启用的能力 | 需要准备 |
+| --- | --- |
+| 本地存储和手动导入 | Python 3.10+、支持 FTS5 的 SQLite、独立 MCP wheel、可写的项目数据目录 |
+| 在 Agent 内查询与回读 | 本地 MCP stdio、连接上述项目库的配置。宿主支持 Skill 时可额外安装 `stampmem` Skill |
+| 自动写入新消息 | 宿主有可用的消息生命周期事件和本地执行能力、匹配该事件格式的适配器、用户已开启该项目的归档 |
+| 新会话自动读取 | 宿主有可用的会话启动事件，并在第一次回答前调用 `session_context` |
+
+### 安装步骤
+
+1. 从 [GitHub 的独立安装包目录](https://github.com/ttb-eng/stampmem/tree/main/mcp-dist/1.2.0) 下载 ZIP，解压得到 wheel 和 `mcp.example.json`。有 `SHA256SUMS` 时先校验。独立 MCP 使用模块 `stampmem_mcp.mcp_server`，建议单独创建 Python 虚拟环境。
+2. 在解压目录执行以下命令。Windows 使用 `.venv/Scripts/python.exe`，macOS 和 Linux 使用 `.venv/bin/python`。
+
+   ```sh
+   python -m venv .venv
+   "<venv-python>" -m pip install "<wheel-file>"
+   "<venv-python>" -m stampmem_mcp.mcp_server --version
+   ```
+
+   `<wheel-file>` 替换为解压后实际的 wheel 路径，例如 `./stampmem-1.2.0-py3-none-any.whl`。
+
+3. 确定项目标识、时区和绝对数据库路径。父目录需先创建。在同一虚拟环境中初始化项目库。
+
+   ```sh
+   "<venv-python>" -m stampmem_mcp.mcp_server --db "<absolute-db>" --project "<project-id>" --timezone "Asia/Shanghai" init
+   ```
+
+4. 在宿主的 MCP 配置中用该 Python 的绝对路径启动服务。参考 `mcp.example.json`，将数据库、项目和时区设为与初始化完全相同的值，以 `serve` 作为子命令。按宿主原有配置格式合并 entry。重载连接后，通过 `tools/list` 确认 `search_memory`、`read_source`、`session_context` 可用。用下面的合成导入样例验证查询。
+5. 需要自动归档时，确认当前宿主有合适的消息事件，然后配置对应的项目级适配器。它应筛选获准的已提交消息，并将消息对象通过标准输入交给 `archive-message`。需要自动续接时，再独立接入会话启动事件。
+
+### 给负责部署的 AI 或脚本
+
+- 部署前读取宿主现有配置，确认版本、本地 Python 路径、允许的 Hook 或插件机制，以及项目可写目录。以上步骤中的尖括号都是占位符，生成配置前替换为真实值。Windows PowerShell 调用带引号的程序路径时，在路径前使用 `&`。
+- 项目尚未明确开启自动归档时，先部署读取和手动导入。需要接入写入时，只应用到已获授权的项目和消息范围。既有对话按用户选择的来源手动导入。
+- 先在隔离项目验证。归档关闭时正常聊天，库中应无新增。开启后在宿主正常发送一条合成消息，确认适配器得到写入回执。重放应返回 `duplicate`，再新开会话按原始日期查出同一条原文。
+- 完成后报告宿主和版本、MCP 工具探测结果、归档触发与读取各自的验收状态。手动导入和查询分别验证后再标记可用。只有真实会话触发写入并完成回读后，才标记自动归档已通过。
+
 ## 架构与数据流
 
 ```mermaid
@@ -102,4 +142,4 @@ python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-projec
 
 DSH 的通用 MCP 连接可用于读取已归档的记忆。独立安装包的启动模块是 `stampmem_mcp.mcp_server`。使用包内的 `mcp.example.json` 作为配置参考，并确保初始化与启动使用相同的数据库、项目和时区。
 
-用 `tools/list` 检查连接。1.1.0 默认提供 `search_memory`、`session_context` 和 `read_source`。可信宿主配置写入后，列表还会出现 `remember`。只启用工具不会触发归档。自动归档还需要 DSH 侧的适配器在获准的消息提交后生成授权记录并触发写入。没有适配器时，可通过 `import` 将用户选定的原文写入本地库。
+用 `tools/list` 检查连接。默认提供 `search_memory`、`session_context` 和 `read_source`。配置 `--inbox` 时，列表还会出现 `remember`。DSH 自动归档需要宿主适配器监听已提交的消息，再调用共用的 `archive-message`。没有适配器时，可通过 `import` 将用户选定的原文写入本地库。
