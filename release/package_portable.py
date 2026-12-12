@@ -2,6 +2,7 @@
 
 import argparse
 from hashlib import sha256
+import json
 from pathlib import Path
 from shutil import copy2
 from subprocess import run
@@ -13,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = Path(__file__).with_name("portable")
-RUNTIME_FILES = ("_period.py", "mcp_server.py", "mcp_store.py", "mcp_contract.json")
+RUNTIME_FILES = ("_period.py", "mcp_server.py", "mcp_store.py", "mcp_contract.json", "mcp_deploy.py")
 
 
 def archive(path, inputs):
@@ -52,12 +53,25 @@ def build(output, version):
             } <= set(release.namelist()):
                 raise ValueError("MCP wheel is missing runtime files.")
         release = built / f"stampmem-{version}.zip"
+        wheel_manifest = built / "wheel-sha256.json"
+        wheel_manifest.write_text(json.dumps({"file": wheel.name, "sha256": sha256(wheel.read_bytes()).hexdigest()}),
+                                  encoding="utf-8")
         archive(release, {
             wheel.name: wheel,
             "INTEGRATION.md": stage / "INTEGRATION.md",
             "mcp.example.json": TEMPLATES / "mcp.example.json",
             "mcp_contract.json": ROOT / "stampmem" / "mcp_contract.json",
             "LICENSE": ROOT / "LICENSE",
+            "install.py": TEMPLATES / "install.py",
+            "wheel-sha256.json": wheel_manifest,
+            "adapters/workbuddy/watch.py": TEMPLATES.parent / "workbuddy-archive" / "watch.py",
+            "adapters/workbuddy/smoke.py": TEMPLATES.parent / "workbuddy-archive" / "smoke.py",
+            "adapters/workbuddy/README.md": TEMPLATES.parent / "workbuddy-archive" / "README.md",
+            "adapters/dsh/index.js": TEMPLATES.parent / "dsh-archive" / "index.js",
+            "adapters/dsh/package.json": TEMPLATES.parent / "dsh-archive" / "package.json",
+            "adapters/dsh/cordis.patch.yml": TEMPLATES.parent / "dsh-archive" / "cordis.patch.yml",
+            "adapters/dsh/smoke.js": TEMPLATES.parent / "dsh-archive" / "smoke.js",
+            "adapters/dsh/README.md": TEMPLATES.parent / "dsh-archive" / "README.md",
         })
         products = sorted((wheel, release))
         sums = built / "SHA256SUMS"

@@ -1,0 +1,5 @@
+- insert:
+    - id: stampmem-dsh-archive
+      name: "@local/stampmem-dsh-archive"
+      config:
+        enabled: false

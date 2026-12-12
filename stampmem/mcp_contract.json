@@ -15,11 +15,13 @@
         },
         "from": {
           "type": "string",
-          "format": "date"
+          "format": "date",
+          "description": "Inclusive starting date in the project timezone."
         },
         "until": {
           "type": "string",
-          "format": "date"
+          "format": "date",
+          "description": "Exclusive ending date; for one day, use the following calendar day. Must be later than from."
         },
         "mode": {
           "type": "string",
@@ -364,7 +366,7 @@
     },
     {
       "name": "search_memory",
-      "description": "按关键词、观察时间或事件时间搜索当前项目，返回片段、时间和来源引用。",
+      "description": "按关键词、观察时间或事件时间搜索当前项目，返回片段、时间和来源引用。日期范围左闭右开；查询单日时 until 使用次日日期。",
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": false

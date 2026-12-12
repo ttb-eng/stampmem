@@ -221,7 +221,8 @@ def test_mcp_stdio_across_process_restart(tmp_path):
                     "remember", "search_memory", "session_context", "read_source"
                 }
                 denied = await session.call_tool("remember", {"message_ref": "../private"})
-                assert denied.isError and denied.structuredContent["code"] == "WRITE_NOT_AUTHORIZED"
+                assert denied.isError and denied.structuredContent is None
+                assert json.loads(denied.content[0].text)["code"] == "WRITE_NOT_AUTHORIZED"
                 for status in ("created", "duplicate"):
                     result = await session.call_tool("remember", {"message_ref": reference})
                     assert not result.isError and result.structuredContent["status"] == status
@@ -237,9 +238,16 @@ def test_mcp_stdio_across_process_restart(tmp_path):
                 with pytest.raises(McpError, match="Unknown stampmem tool"):
                     await session.call_tool("remember", {"message_ref": reference})
                 invalid = await session.call_tool("search_memory", {"query": "迁移", "db": "private"})
-                assert invalid.isError and invalid.structuredContent["code"] == "INVALID_ARGUMENT"
+                assert invalid.isError and invalid.structuredContent is None
+                assert json.loads(invalid.content[0].text)["code"] == "INVALID_ARGUMENT"
                 expired = await session.call_tool("read_source", {"source_ref": previous})
-                assert expired.isError and expired.structuredContent["code"] == "SOURCE_UNAVAILABLE"
+                assert expired.isError and expired.structuredContent is None
+                assert json.loads(expired.content[0].text)["code"] == "SOURCE_UNAVAILABLE"
+                same_day = await session.call_tool("search_memory", {
+                    "query": "迁移", "time": period("observed", "2026-12-03", "2026-12-03")})
+                assert same_day.isError and same_day.structuredContent is None
+                error = json.loads(same_day.content[0].text)
+                assert error["code"] == "INVALID_ARGUMENT" and "exclusive end" in error["message"]
                 for when in (period("observed", "2026-12-03", "2026-12-04"),
                              period("event", "2026-11-24", "2026-11-25")):
                     result = await session.call_tool("search_memory", {"query": "迁移", "time": when})

@@ -69,6 +69,11 @@ async def check(root):
             assert not startup.isError and startup.structuredContent["hits"]
             assert startup.structuredContent["current_time"] == "2026-12-04T00:00:00+08:00"
             assert startup.structuredContent["last_observed_at"]["original_value"] == "2026-12-03T09:00:00+08:00"
+            invalid_day = await session.call_tool("search_memory", {"time": {
+                "axis": "observed", "from": "2026-12-02", "until": "2026-12-02",
+            }})
+            assert invalid_day.isError and invalid_day.structuredContent is None
+            assert json.loads(invalid_day.content[0].text)["code"] == "INVALID_ARGUMENT"
             from_hook = await session.call_tool("search_memory", {"time": {
                 "axis": "observed", "from": "2026-12-02", "until": "2026-12-03",
             }})

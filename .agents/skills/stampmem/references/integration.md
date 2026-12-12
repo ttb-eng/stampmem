@@ -4,7 +4,11 @@
 
 Check whether the current project has an authorized stampmem connection. A working search tool verifies access to read archived records. Report manual writing only after a write receipt. Report automatic archiving only after a normal host message triggers a write without an explicit save request and the record can be read back in a new session.
 
-If there is no backend, offer the [standalone MCP deployment guide](https://github.com/ttb-eng/stampmem/blob/main/release/portable/INTEGRATION.md#跨平台安装与部署). Explain that the skill download is small, and the separate Windows Python 3.10+ environment measured around 70 MB, excluding the system Python installation and stored messages. The standalone package uses SQLite with FTS5. Chroma and embedding models apply only to the separate legacy vector-backed library.
+If there is no backend, offer the [standalone MCP deployment guide](https://github.com/ttb-eng/stampmem/blob/main/release/portable/INTEGRATION.md#跨平台安装与部署). For the 1.3.0 or later bundle, use its supplied `install.py` and doctor rather than hand-writing configuration or replacement scripts. Explain that the separate Windows Python environment measured around 70 MB with 1.2.0, excluding the system Python installation and stored messages. The standalone package uses SQLite with FTS5. Chroma and embedding models apply only to the separate legacy vector-backed library.
+
+For a single-day query use an inclusive from date and the following day as the exclusive until date; or use relative_time with the confirmed current timestamp. From backend 1.3.1, a rejected call returns JSON text with code, message and retryable; correct invalid arguments instead of repeatedly retrying unchanged parameters.
+
+Use the generated MCP entry with the host's supported configuration mechanism. In WorkBuddy desktop 5.12.3, writing the config file alone and closing the window did not register a newly added connector; use the native MCP manager to save the generated JSON, then let the user confirm the first-use trust prompt. Verify the exact tool namespace and project. If unavailable, never try a similarly named connector or another project's database. Host-level project isolation is required if several projects are configured. Reopen or restart the host if needed, then verify the actual host tool list; direct stdio testing alone verifies the backend. For automatic archival or historical import, prefer the supplied adapter for the host and preserve its canonical source identity, original message ID, role and timestamp.
 
 ## Local notes without the backend
 

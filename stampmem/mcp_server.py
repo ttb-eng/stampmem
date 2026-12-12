@@ -222,9 +222,12 @@ def create_server(service):
              queue_ms=queue_ms, elapsed_ms=round((monotonic() - start) * 1000, 3))
         result = {"request_id": request_id, "code": error.code,
                   "message": str(error), "retryable": error.retryable}
+        # The advertised outputSchema describes successful results only.
+        # Some clients validate structuredContent even on isError=True.
+        # Keep the machine-readable error in text without an incompatible
+        # structuredContent object, so the actual error reaches the agent.
         return types.CallToolResult(
             isError=True, content=[types.TextContent(type="text", text=encode_json(result))],
-            structuredContent=result,
         )
 
     async def call_tool(request):
@@ -258,13 +261,17 @@ def import_jsonl(store, path):
                     for result in store.write_batch(pending):
                         counts[result["status"]] += 1
                     pending.clear()
-            except (ValueError, RecursionError, MemoryErrorDetail) as exc:
+            except MemoryErrorDetail as exc:
+                raise MemoryErrorDetail(exc.code, f"Import stopped in the batch ending at line {line_number}.",
+                                        retryable=exc.retryable) from exc
+            except (ValueError, RecursionError) as exc:
                 raise MemoryErrorDetail("INVALID_ARGUMENT", f"Import stopped in the batch ending at line {line_number}.") from exc
     try:
         for result in store.write_batch(pending):
             counts[result["status"]] += 1
     except MemoryErrorDetail as exc:
-        raise MemoryErrorDetail(exc.code, f"Import stopped in the final batch ending at line {line_number}.") from exc
+        raise MemoryErrorDetail(exc.code, f"Import stopped in the final batch ending at line {line_number}.",
+                                retryable=exc.retryable) from exc
     return counts
 
 
@@ -343,7 +350,10 @@ def main(argv=None):
         message = str(exc) if isinstance(exc, MemoryErrorDetail) else (
             "Install the stampmem MCP runtime dependencies." if isinstance(exc, ImportError) else "Local file operation failed."
         )
-        _log(outcome="startup_or_operator_error", message=message)
+        code = exc.code if isinstance(exc, MemoryErrorDetail) else (
+            "DEPENDENCY_MISSING" if isinstance(exc, ImportError) else "LOCAL_IO_ERROR")
+        _log(outcome="startup_or_operator_error", code=code,
+             retryable=isinstance(exc, MemoryErrorDetail) and exc.retryable, message=message)
         return 1
     return 0
 

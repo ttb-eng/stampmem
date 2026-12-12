@@ -8,6 +8,30 @@ stampmem 是项目级的本地记忆服务。宿主负责项目绑定和写入�
 
 stampmem 的接口适用于任何能够接入本地 MCP 或运行本地适配器的 Agent 宿主。DSH 是其中一个适配示例。判断是否能自动归档时，以用户正在使用的宿主、版本和运行环境为准。
 
+### 1.3.0 一键本地安装
+
+下载对应版本的完整 ZIP 并核对官方 SHA256SUMS，解压后运行以下命令（替换路径和项目名）。
+
+```sh
+python install.py --target "<project-memory-directory>" --project "<project-id>" --timezone Asia/Shanghai
+```
+
+安装器检查 Python 和 FTS5，验证 wheel 哈希，创建独立虚拟环境、初始化数据库、生成 `mcp.json` 并执行真实 stdio 诊断。配置文件生成于指定目录，已有宿主配置不会被覆盖。安装使用正常 TLS 证书验证。若安装失败，先检查网络和依赖源。
+
+将生成的 stampmem 条目合并至宿主实际支持的 MCP 配置入口。WorkBuddy 桌面版 5.12.3 实测，直接修改配置文件并关闭主窗口不会保证重新加载；窗口关闭可能只是隐藏至托盘。进入「专家·技能·连接器 → 连接器 → 自定义连接器 → 添加 MCP」，核对生成的合法 JSON，通过界面保存并返回服务列表。首次出现「信任」时由用户自己确认。必须核对指定连接器处于启用状态、新会话实际发现其完整工具名，并调用 `session_context`、`search_memory` 和 `read_source`，才能确认接入成功。
+
+**项目权限边界：** 每个服务实例固定绑定一个项目库，但宿主若将多个项目的 MCP 工具同时暴露给同一个会话，Agent 仍可能误选另一个连接器。禁止把连接器名称相似当作同一项目。只有当前项目对应的确切连接器可用时才调用；若缺失、未信任或返回的项目不符，则停止，不回退到另一项目的同名工具。工作区级工具隔离需要宿主支持，不能由 Skill 提示词或独立 stdio 传输单独保证。首次验收先使用仅含合成数据的独立记忆库。
+
+可使用该环境的 Python 重跑诊断：
+
+```sh
+"<venv-python>" -m stampmem_mcp.mcp_deploy doctor --db "<database>" --project "<project-id>" --timezone Asia/Shanghai --config "<generated-mcp.json>"
+```
+
+诊断输出区分配置校验、数据库检查和独立 stdio 工具探测。宿主连接与自动归档须由对应宿主真实使用测试单独确认。手动写入可用显式 `import` 或 `archive-message`；若宿主提供可信授权 inbox，安装时可额外传入 `--inbox`，诊断时使用同一选项。
+
+安装包内 `adapters/workbuddy/` 与 `adapters/dsh/` 提供已验证的适配代码和说明。WorkBuddy 的手动导入与持续归档均使用同一个转换器；统一来源、消息 ID、角色和原始时间。默认只采集用户直接发送的纯文本，助手文本需明确启用。实际日志格式变化后应重新验证。
+
 | 希望启用的能力 | 需要准备 |
 | --- | --- |
 | 本地存储和手动导入 | Python 3.10+、支持 FTS5 的 SQLite、独立 MCP wheel、可写的项目数据目录 |
@@ -17,7 +41,7 @@ stampmem 的接口适用于任何能够接入本地 MCP 或运行本地适配器
 
 ### 安装步骤
 
-1. 从 [GitHub 的独立安装包目录](https://github.com/ttb-eng/stampmem/tree/main/mcp-dist/1.2.0) 下载 ZIP，解压得到 wheel 和 `mcp.example.json`。有 `SHA256SUMS` 时先校验。独立 MCP 使用模块 `stampmem_mcp.mcp_server`，建议单独创建 Python 虚拟环境。
+1. 从 [GitHub 的独立安装包目录](https://github.com/ttb-eng/stampmem/tree/main/mcp-dist) 下载 ZIP，解压得到 wheel 和 `mcp.example.json`。有 `SHA256SUMS` 时先校验。独立 MCP 使用模块 `stampmem_mcp.mcp_server`，建议单独创建 Python 虚拟环境。
 2. 在解压目录执行以下命令。Windows 使用 `.venv/Scripts/python.exe`，macOS 和 Linux 使用 `.venv/bin/python`。
 
    ```sh
@@ -26,7 +50,7 @@ stampmem 的接口适用于任何能够接入本地 MCP 或运行本地适配器
    "<venv-python>" -m stampmem_mcp.mcp_server --version
    ```
 
-   `<wheel-file>` 替换为解压后实际的 wheel 路径，例如 `./stampmem-1.2.0-py3-none-any.whl`。
+   `<wheel-file>` 替换为解压后实际的 wheel 路径，例如 `./@MCP_WHEEL@`。
 
 3. 确定项目标识、时区和绝对数据库路径。父目录需先创建。在同一虚拟环境中初始化项目库。
 
@@ -93,7 +117,7 @@ python -m stampmem_mcp.mcp_server --db ./memory.sqlite3 --project example-projec
 
 空项目可用同一组数据库、项目和时区参数运行 `init`。服务打开已有数据库，路径错误时在 stderr 报告失败。预览版创建的 MCP SQLite 库可用相同参数打开，升级前可用原环境执行 `backup`。迁移到另一设备时，先备份到独立文件，在新环境执行 `check` 并抽查检索后再切换连接配置。旧 Chroma 库转换属于独立迁移流程。
 
-`mcp_contract.json` 定义工具的参数、返回形状及错误码。宿主可通过 `tools/list` 获取已经启用的工具。
+`mcp_contract.json` 定义工具的参数、返回形状及错误码。宿主可通过 `tools/list` 获取已经启用的工具。 成功结果提供符合 outputSchema 的 structuredContent；从 1.3.1 起，业务错误以 isError=true 和含 code、message、retryable 的 JSON 文本返回，不提供违反成功 schema 的 structuredContent。时间区间左闭右开：查 12-12 当天，from=2026-12-12，until=2026-12-13。
 
 ## 会话续接与按时间检索
 
