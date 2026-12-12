@@ -104,7 +104,7 @@ original = mem.read_source(requested_ref, source_refs=source_refs)
 
 ## 在不同 Agent 中使用技能
 
-[下载技能 ZIP](https://github.com/ttb-eng/stampmem/releases/download/v0.5.0/stampmem-skill.zip) 并解压，或从 [GitHub](https://github.com/ttb-eng/stampmem/tree/main/.agents/skills/stampmem) 复制完整的 `stampmem` 技能目录，保留 `SKILL.md` 和 `references/`。按宿主支持的方式加载：
+[下载技能 ZIP](skill-dist/1.3.1/stampmem-skill-1.3.1.zip) 并解压，或从 [GitHub](https://github.com/ttb-eng/stampmem/tree/main/.agents/skills/stampmem) 复制完整的 `stampmem` 技能目录，保留 `SKILL.md` 和 `references/`。按宿主支持的方式加载：
 
 - **支持 [Agent Skills](https://agentskills.io/specification)**：通过宿主的技能导入功能加载，或把完整目录放到它配置的技能搜索路径。
 - **支持自定义指令或上下文注入**：由宿主加载 `SKILL.md`，接入时参考 `references/integration.md`。
